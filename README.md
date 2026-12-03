@@ -1,0 +1,7 @@
+# Copula Analysis of Temporal Dependence in an MMPP
+
+This directory is the starting point for the Python reimplementation of the MMPP copula analysis project.
+
+Target interpreter: Python 3.12.8.
+
+Record each completed change, including setup, implementation, and bug fixes, in a separate local Git commit. Keep commits scoped to this directory.
