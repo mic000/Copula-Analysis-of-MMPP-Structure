@@ -12,6 +12,23 @@ from scipy.linalg import expm
 from scipy.sparse.csgraph import connected_components
 
 
+def stationary_distribution(Q: np.ndarray) -> np.ndarray:
+    """Return the stationary probabilities in the state order of Q.
+
+    Q must be the generator of a finite, irreducible continuous-time Markov
+    chain. Solve pi @ Q = 0 with sum(pi) = 1 by replacing one redundant
+    balance equation with the normalization equation. The input is unchanged.
+    """
+    scale = np.max(np.abs(Q)) or 1.0
+    balance = Q.T / scale
+    balance[-1] = 1.0
+
+    rhs = np.zeros(len(Q))
+    rhs[-1] = 1.0
+    pi = np.linalg.solve(balance, rhs).clip(min=0.0)
+    return pi / pi.sum()
+
+
 class SimulationTrace(NamedTuple):
     """Store one slot-start state and arrival count per simulated slot.
 
@@ -62,13 +79,7 @@ class SlottedMMPPSimulator:
         if not np.isfinite(delta) or delta <= 0:
             raise ValueError("delta must be finite and positive.")
 
-        # Replace one redundant balance equation with sum(pi) = 1.
-        balance = Q.T / (np.max(row_scale) or 1.0)
-        balance[-1] = 1.0
-        rhs = np.zeros(len(Q))
-        rhs[-1] = 1.0
-        pi = np.maximum(np.linalg.solve(balance, rhs), 0.0)
-        self.pi = pi / pi.sum()
+        self.pi = stationary_distribution(Q)
         self.P = expm(Q * delta)
         self.slot_means = lambdas * delta
 
