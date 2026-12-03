@@ -1,4 +1,9 @@
-"""Sample slot-start states and arrival counts under the slotted MMPP model."""
+"""Generate arrival-count traces under a slotted approximation to an MMPP.
+
+The environment follows a finite continuous-time Markov chain observed at
+slot boundaries. The state at each boundary determines the Poisson mean for
+the entire following slot. See MODEL.md for the model assumptions.
+"""
 
 from typing import NamedTuple
 
@@ -14,12 +19,33 @@ DEFAULT_N_SLOTS = 20_000
 
 
 class SimulationTrace(NamedTuple):
+    """Store one slot-start state and arrival count per simulated slot.
+
+    Both arrays are one-dimensional and aligned by slot index. The integer
+    `states` array uses zero-based state indices, and `counts` is nonnegative.
+    """
+
     states: np.ndarray
     counts: np.ndarray
 
 
 class SlottedMMPPSimulator:
+    """Sample traces starting from a stationary distribution.
+
+    The simulator stores the stationary state probabilities in `pi`, the
+    slot-boundary transition matrix in `P`, and the conditional Poisson means
+    in `slot_means`.
+    """
+
     def __init__(self, Q, lambdas, delta=DEFAULT_DELTA):
+        """Initialize the model from a generator and state-specific rates.
+
+        `Q` is a finite, square, irreducible CTMC generator. `lambdas` provides
+        one finite, nonnegative arrival rate per state in the row order of
+        `Q`. `delta` is the finite, positive slot duration, in the same time
+        units used for both sets of rates. Invalid model values raise
+        `ValueError`.
+        """
         Q = np.array(Q, dtype=float, copy=True)
         if Q.ndim != 2 or not Q.shape[0] or Q.shape[0] != Q.shape[1]:
             raise ValueError("Q must be a nonempty square matrix.")
@@ -53,6 +79,13 @@ class SlottedMMPPSimulator:
         self.slot_means = lambdas * delta
 
     def simulate_trace(self, n_slots=DEFAULT_N_SLOTS, *, seed=None) -> SimulationTrace:
+        """Return a trace with `n_slots` slot-start states and arrival counts.
+
+        `n_slots` must be a positive integer. The initial state is sampled
+        from `pi`. Given a slot's starting state, its count and the next state
+        are sampled independently. Pass an integer `seed` to reproduce a
+        trace with the same model and random number generator.
+        """
         if (isinstance(n_slots, (bool, np.bool_))
                 or not isinstance(n_slots, (int, np.integer)) or n_slots < 1):
             raise ValueError("n_slots must be a positive integer.")
