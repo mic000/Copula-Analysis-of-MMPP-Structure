@@ -12,12 +12,6 @@ from scipy.linalg import expm
 from scipy.sparse.csgraph import connected_components
 
 
-DEFAULT_Q = ((-0.1, 0.1), (1.0, -1.0))
-ARRIVAL_CONFIGS = {"Config_A": (2.0, 200.0), "Config_B": (200.0, 2.0)}
-DEFAULT_DELTA = 0.05
-DEFAULT_N_SLOTS = 20_000
-
-
 class SimulationTrace(NamedTuple):
     """Store one slot-start state and arrival count per simulated slot.
 
@@ -37,7 +31,7 @@ class SlottedMMPPSimulator:
     in `slot_means`.
     """
 
-    def __init__(self, Q, lambdas, delta=DEFAULT_DELTA):
+    def __init__(self, Q, lambdas, delta):
         """Initialize the model from a generator and state-specific rates.
 
         `Q` is a finite, square, irreducible CTMC generator. `lambdas` provides
@@ -78,7 +72,7 @@ class SlottedMMPPSimulator:
         self.P = expm(Q * delta)
         self.slot_means = lambdas * delta
 
-    def simulate_trace(self, n_slots=DEFAULT_N_SLOTS, *, seed=None) -> SimulationTrace:
+    def simulate_trace(self, n_slots, *, seed=None) -> SimulationTrace:
         """Return a trace with `n_slots` slot-start states and arrival counts.
 
         `n_slots` must be a positive integer. The initial state is sampled

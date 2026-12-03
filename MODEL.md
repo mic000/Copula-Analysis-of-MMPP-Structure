@@ -1,21 +1,23 @@
 # Slotted MMPP simulation model
 
-Let (Q) be the generator of a finite, irreducible continuous-time Markov chain,
-and let `delta` be the slot duration. The slot-boundary transition matrix is
-`P = expm(Q * delta)`. The initial state is drawn from the stationary
-distribution `pi`, determined by `pi @ Q = 0` and `sum(pi) = 1`.
+## 1. Background state and slot boundaries
 
-For each slot, record its starting state `j`, draw an arrival count from
-`Poisson(lambdas[j] * delta)`, and draw the next state from row `j` of `P`.
-The count and the next state are sampled independently given the starting state.
-The count model holds the starting rate fixed within each slot, so it is a
-slotted approximation to continuous-time MMPP arrivals.
+Let `Q` be the generator of a finite, irreducible continuous-time Markov
+chain. Let `delta` be the slot duration and `S_i` the state at the start of
+slot `i`. The transition matrix between consecutive slot starts is
+`P = expm(Q * delta)`. Draw the initial state from the stationary
+distribution `pi`, which satisfies `pi @ Q = 0` and `sum(pi) = 1`.
 
-The default generator is `[[-0.1, 0.1], [1.0, -1.0]]`, giving stationary
-probabilities `[10/11, 1/11]`. The two rate vectors are `[2, 200]` and
-`[200, 2]`, in the same state order as the rows of the generator. The default
-slot duration is 0.05, with 20,000 slots per trace.
+## 2. Arrivals within a slot
 
-Each trace contains two aligned integer arrays, `states` and `counts`. Both
-arrays have one entry per slot. State indices start at zero and counts are
-nonnegative. An optional seed makes a trace reproducible.
+Let `lambdas[j]` be the arrival rate in state `j`. In the slotted
+approximation, keep the slot-start arrival rate fixed throughout the slot.
+Given `S_i = j`, draw the count `A_i` from
+`Poisson(lambdas[j] * delta)` and the next state from row `j` of `P`,
+independently conditional on `S_i`.
+
+## 3. Simulation trace
+
+Record the state and count for each slot in aligned integer arrays, `states`
+and `counts`. The simulator takes the generator, state-specific arrival
+rates, slot duration, and trace length as explicit inputs.
