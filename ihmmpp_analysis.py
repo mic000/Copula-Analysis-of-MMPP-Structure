@@ -1,4 +1,6 @@
-"""Compare theoretical and empirical count distributions for l-IHMMPP."""
+"""
+Compare theoretical and empirical count distributions for l-IHMMPP.
+"""
 
 from typing import Optional
 
