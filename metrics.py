@@ -133,7 +133,7 @@ def fit_frank(x, y):
     return float(fit.x)
 
 
-def forecasts(A, M, O, lag, train_fraction):
+def forecasts(A, M, O, lag, train_fraction, *, associated=False):
     """Fit four predictors and score the chronologically held-out targets.
 
     :param A: One-dimensional nonnegative arrival counts in time order.
@@ -141,6 +141,7 @@ def forecasts(A, M, O, lag, train_fraction):
     :param O: Model lag-specific joint CDF on the same count grid.
     :param lag: Prediction horizon in slots.
     :param train_fraction: Initial fraction of the trace used for fitting.
+    :param associated: Apply the trained models to log2-transformed counts.
     :return: Test indices, fitted Frank theta and predictions by method.
     """
     split = int(len(A) * train_fraction)
@@ -159,7 +160,12 @@ def forecasts(A, M, O, lag, train_fraction):
 
     design = np.column_stack([np.ones(split-1), train[:-1]])
     intercept, phi = np.linalg.lstsq(design, train[1:], rcond=None)[0]
-    ar = observed.astype(float)
+    inputs = observed.astype(float)
+    if associated:
+        inputs = associated_trace(inputs)
+        theoretical = associated_trace(theoretical)
+        frank = associated_trace(frank)
+    ar = inputs.copy()
     for _ in range(lag):
         ar = intercept + phi * ar
     centered = train - train.mean()
@@ -169,7 +175,7 @@ def forecasts(A, M, O, lag, train_fraction):
         "theoretical": theoretical,
         "frank": frank,
         "ar1": ar,
-        "lpc1": observed * gamma**lag,
+        "lpc1": inputs * gamma**lag,
     }
 
 
@@ -200,3 +206,12 @@ def model_covariance(sim, lags):
     centered = mu - sim.Pi @ mu
     return np.array([(sim.Pi*centered) @ np.linalg.matrix_power(sim.P_delta, k)
                      @ centered for k in lags])
+
+
+
+def associated_trace(A):
+    """Return Section 7.2.2's log2 transform on nonnegative counts.
+
+    Zero is kept as zero so held-out zero-count predictions remain finite.
+    """
+    return np.log2(np.maximum(A, 1))
