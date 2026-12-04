@@ -35,3 +35,45 @@ def theoretical_cdfs(simulator: MMPP_Simulator, x_grid: np.ndarray) -> tuple[np.
 #     M, H = theoretical_cdfs(sim, x_grid)
 #     print(theoretical_cdfs(sim, x_grid))
 #     print(H[1][3])
+
+def theoretical_ihmmpp_cdfs(
+    simulator: MMPP_Simulator, x_grid: np.ndarray, l: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Compute the marginal M_l and copula matrix O_l for l-IHMMPP.
+
+    :param simulator: Model shared by all independent constituent MMPPs.
+    :param x_grid: Nonempty one-dimensional array of nonnegative integer thresholds.
+    :param l: Positive integer number of independent constituents.
+    :return: M_l and O_l on x_grid. O_l[r, s] is the joint CDF of
+        adjacent aggregate counts, or C_l(M_l(x_grid[r]), M_l(x_grid[s])).
+    :raises ValueError: If l or x_grid is invalid.
+    """
+    if isinstance(l, (bool, np.bool_)) or not isinstance(l, (int, np.integer)) or l < 1:
+        raise ValueError("l must be a positive integer.")
+    x_grid = np.asarray(x_grid)
+    if (x_grid.ndim != 1 or x_grid.size == 0 or not np.isfinite(x_grid).all()
+            or np.any(x_grid < 0) or np.any(x_grid != np.floor(x_grid))):
+        raise ValueError("x_grid must contain nonnegative integer thresholds.")
+    x_grid = x_grid.astype(int)
+    if l == 1:
+        return theoretical_cdfs(simulator, x_grid)
+
+    K = int(x_grid.max()) + 1
+    M1, O1 = theoretical_cdfs(simulator, np.arange(K))
+
+    # Eq. (9): two differences turn the joint CDF into joint masses.
+    R1 = np.diff(np.diff(np.pad(O1, ((1, 0), (1, 0))), axis=0), axis=1)
+    R1 = R1.clip(min=0.0)
+    marginal_pmf = np.diff(M1, prepend=0.0).clip(min=0.0)
+
+    # Eq. (8): zero-padding makes the FFT product a linear convolution.
+    shape = (2 * K - 1, 2 * K - 1)
+    R1_fft = np.fft.rfft2(R1, s=shape, axes=(0, 1))
+    M_l, O_l = M1, O1
+    for _ in range(1, l):
+        M_l = np.convolve(M_l, marginal_pmf)[:K]
+        O_l_fft = np.fft.rfft2(O_l, s=shape, axes=(0, 1))
+        O_l = np.fft.irfft2(O_l_fft * R1_fft, s=shape, axes=(0, 1))[:K, :K]
+        O_l = O_l.clip(0.0, 1.0)
+
+    return M_l[x_grid].clip(0.0, 1.0), O_l[np.ix_(x_grid, x_grid)]

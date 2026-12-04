@@ -1,6 +1,10 @@
-"""Estimate M1 and H from the simulated arrival counts A_i."""
+"""Simulate aggregate arrival counts and estimate their empirical CDFs."""
+
+from typing import Optional
 
 import numpy as np
+
+from simulator import MMPP_Simulator
 
 
 def empirical_cdfs(arrials: np.ndarray, x_grid: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -23,3 +27,27 @@ def empirical_cdfs(arrials: np.ndarray, x_grid: np.ndarray) -> tuple[np.ndarray,
     H_hat = indicators[:-1].T @ indicators[1:] / (len(A) - 1)
 
     return M1_hat, H_hat
+
+
+def simulate_ihmmpp_counts(
+    simulator: MMPP_Simulator, n_slots: int, l: int, *, seed: Optional[int] = 123
+) -> np.ndarray:
+    """Simulate the aggregate counts A_i^l of l independent MMPPs.
+
+    :param simulator: Model shared by all independent constituents.
+    :param n_slots: Nonnegative integer number of slots per constituent.
+    :param l: Positive integer number of independent constituents.
+    :param seed: Seed for reproducible constituent streams, or None.
+    :return: Integer array of shape (n_slots,) containing the slotwise sums.
+    :raises ValueError: If l is not a positive integer.
+    """
+    if isinstance(l, (bool, np.bool_)) or not isinstance(l, (int, np.integer)) or l < 1:
+        raise ValueError("l must be a positive integer.")
+    if l == 1:
+        return simulator.simulate_trace(n_slots, seed=seed)[1]
+
+    A_l = np.zeros(n_slots, dtype=int)
+    for child in np.random.SeedSequence(seed).spawn(l):
+        _, A = simulator.simulate_trace(n_slots, seed=child)
+        A_l += A
+    return A_l
