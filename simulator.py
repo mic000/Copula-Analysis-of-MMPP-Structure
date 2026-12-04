@@ -29,7 +29,7 @@ class SlottedMMPPSimulator:
     """Compute stationary probabilities and sample slot-by-slot arrivals.
 
     The row order of the generator defines the state indices used by the
-    stationary probabilities, arrival rates, and transition matrix.
+    stationary probabilities and arrival rates.
     """
 
     def __init__(self, Q: np.ndarray, lambdas: np.ndarray, delta: float):
@@ -48,7 +48,6 @@ class SlottedMMPPSimulator:
 
         self.num_states = len(self.Q)
         self.pi = self._stationary_distribution()
-        self.P_delta = self._matrix_exp(self.Q * self.delta)
 
     def _validate_inputs(self) -> None:
         """Check the generator, arrival rates, and slot duration.
@@ -94,34 +93,36 @@ class SlottedMMPPSimulator:
         return pi / pi.sum()
 
     @staticmethod
-    def _matrix_exp(matrix: np.ndarray) -> np.ndarray:
-        """Compute the transition probabilities using a scaled Taylor series.
+    def expon(mean: float, rng: np.random.Generator) -> float:
+        """Draw an exponential waiting time.
 
-        :param matrix: Q times delta, shape (n_states, n_states).
-        :return: Transition matrix of the same shape.
+        :param mean: Positive mean waiting time, in the same units as delta.
+        :param rng: NumPy random generator used for the trace.
+        :return: Waiting time as a float.
         """
-        norm = np.linalg.norm(matrix, ord=np.inf)
-        if not np.isfinite(norm):
-            raise ValueError("Q * delta must have a finite matrix norm.")
-        _, exponent = np.frexp(norm)
-        squarings = max(0, int(exponent) + 1)
-        scaled = np.ldexp(matrix, -squarings)
+        return float(-mean * np.log1p(-rng.random()))
 
-        term = np.eye(matrix.shape[0])
-        result = term.copy()
-        # With the scaled norm at most 0.5, 16 terms suffice for float64.
-        for order in range(1, 17):
-            term = (term @ scaled) / order
-            result += term
+    def _next_slot_state(self, state: int, rng: np.random.Generator) -> int:
+        """Follow state jumps until the end of one slot.
 
-        # Restore stochastic rows before repeated squaring to limit roundoff.
-        result = result.clip(min=0.0)
-        result /= result.sum(axis=1, keepdims=True)
-        # exp(A) = exp(A / 2**s) raised to the power 2**s.
-        for _ in range(squarings):
-            result = result @ result
-            result /= result.sum(axis=1, keepdims=True)
-        return result
+        :param state: Starting state index in Q's row order.
+        :param rng: NumPy random generator used for the trace.
+        :return: State index at the slot boundary.
+        """
+        remaining = self.delta
+        while True:
+            exit_rate = -self.Q[state, state]
+            if exit_rate == 0:
+                return state
+
+            wait = self.expon(1.0 / exit_rate, rng)
+            if wait >= remaining:
+                return state
+
+            remaining -= wait
+            jump_rates = self.Q[state].copy()
+            jump_rates[state] = 0.0
+            state = rng.choice(self.num_states, p=jump_rates / jump_rates.sum())
 
     def simulate_trace(self, n_slots: int, *, seed: Optional[int] = None) -> SimulationTrace:
         """Sample one trace starting in stationarity.
@@ -147,6 +148,7 @@ class SlottedMMPPSimulator:
             states[slot] = current_state
             rate = self.lambdas[current_state] * self.delta
             counts[slot] = rng.poisson(rate)
-            current_state = rng.choice(self.num_states, p=self.P_delta[current_state])
+            if slot + 1 < n_slots:
+                current_state = self._next_slot_state(current_state, rng)
 
         return SimulationTrace(states, counts)
