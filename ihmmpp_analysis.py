@@ -47,6 +47,28 @@ class IHMMPPAnalysis:
         O1 = (G * sim.Pi) @ sim.P_delta @ G.T
         return M1, O1
 
+    @staticmethod
+    def _gradient_matrix(O1: np.ndarray) -> np.ndarray:
+        """Apply the four-corner difference in Eq. (9).
+
+        :param O1: Single-MMPP joint CDF on consecutive counts starting at zero.
+        :return: Joint probabilities of the exact adjacent counts.
+        """
+        padded = np.pad(O1, ((1, 0), (1, 0)))
+        R1 = np.diff(np.diff(padded, axis=0), axis=1)
+        return R1.clip(min=0.0)
+
+    def copula_gradient_matrix(self) -> np.ndarray:
+        """Return the single-MMPP copula gradient matrix R1.
+
+        :return: Square matrix indexed by exact counts x and y, from zero
+            through max(x_grid), including counts between grid points.
+            R1[x, y] is Pr(A_i = x, A_{i+1} = y) for one constituent MMPP,
+            regardless of the configured number of independent constituents.
+        """
+        _, O1 = self._single_layer_cdfs(np.arange(int(self.x_grid.max()) + 1))
+        return self._gradient_matrix(O1)
+
     def theoretical_cdfs(self) -> tuple[np.ndarray, np.ndarray]:
         """Compute M_l and O_l on the configured grid.
 
@@ -59,9 +81,7 @@ class IHMMPPAnalysis:
 
         K = int(self.x_grid.max()) + 1
         M1, O1 = self._single_layer_cdfs(np.arange(K))
-        # Eq. (9): two differences give the single-process joint masses.
-        R1 = np.diff(np.diff(np.pad(O1, ((1, 0), (1, 0))), axis=0), axis=1)
-        R1 = R1.clip(min=0.0)
+        R1 = self._gradient_matrix(O1)
         marginal_pmf = np.diff(M1, prepend=0.0).clip(min=0.0)
 
         # Eq. (8): pad the FFT to calculate linear convolution.
