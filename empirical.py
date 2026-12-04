@@ -1,28 +1,25 @@
-"""Estimate arrival-count CDFs from a simulated slotted MMPP trace."""
+"""Estimate M1 and H from the simulated arrival counts A_i."""
 
 import numpy as np
 
 
-def empirical_cdfs(
-    counts: np.ndarray, thresholds: np.ndarray
-) -> tuple[np.ndarray, np.ndarray]:
-    """Estimate the marginal CDF and the lag-one joint CDF on a common grid.
+def empirical_cdfs(A: np.ndarray, x_grid: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Estimate M1 and the lag-one joint CDF H on a count grid.
 
-    :param counts: One-dimensional array of simulated counts in slot order,
-        with at least two slots.
-    :param thresholds: One-dimensional array of count thresholds, shape (m,).
-    :return: Arrays F and H with shapes (m,) and (m, m). H[i, j] is the
-        fraction of adjacent pairs whose first count is at most thresholds[i]
-        and second count is at most thresholds[j].
+    :param A: One-dimensional array of A_i in slot order, with at least two slots.
+    :param x_grid: One-dimensional count grid, shape (K,), for both x and y.
+    :return: M1_hat of shape (K,) and H_hat of shape (K, K).
+        H_hat[r, s] uses adjacent count pairs (A_i, A_{i+1}) and thresholds
+        x_grid[r] and x_grid[s], respectively.
     :raises ValueError: If fewer than two slots are provided.
     """
-    counts = np.asarray(counts)
-    thresholds = np.asarray(thresholds)
-    if len(counts) < 2:
+    A = np.asarray(A)
+    x_grid = np.asarray(x_grid)
+    if len(A) < 2:
         raise ValueError("At least two slots are required for the joint CDF.")
 
-    # Convert booleans to numbers so matrix multiplication counts matches.
-    below = (counts[:, None] <= thresholds).astype(float)
-    marginal = below.mean(axis=0)
-    joint = below[:-1].T @ below[1:] / (len(counts) - 1)
-    return marginal, joint
+    # Numeric indicators count matches when multiplied and summed.
+    indicators = (A[:, None] <= x_grid).astype(float)
+    M1_hat = indicators.mean(axis=0)
+    H_hat = indicators[:-1].T @ indicators[1:] / (len(A) - 1)
+    return M1_hat, H_hat
