@@ -4,25 +4,11 @@ Each slot records its starting state and a Poisson arrival count based on
 that state. The environment is observed at slot boundaries.
 """
 
-from typing import NamedTuple, Optional
+from typing import Optional
 
 import numpy as np
+from scipy.linalg import expm
 from scipy.sparse.csgraph import connected_components
-
-
-class SimulationTrace(NamedTuple):
-    """Hold two integer arrays aligned by slot index.
-
-    Parameters
-    ----------
-    states : np.ndarray, shape (n_slots,)
-        Zero-based state indices in the row order of the generator.
-    counts : np.ndarray, shape (n_slots,)
-        Nonnegative arrival counts for the corresponding slots.
-    """
-
-    states: np.ndarray
-    counts: np.ndarray
 
 
 class SlottedMMPPSimulator:
@@ -48,6 +34,8 @@ class SlottedMMPPSimulator:
 
         self.num_states = len(self.Q)
         self.pi = self._stationary_distribution()
+        self.P_delta = expm(self.Q * self.delta).clip(min=0.0)
+        self.P_delta /= self.P_delta.sum(axis=1, keepdims=True)
 
     def _validate_inputs(self) -> None:
         """Check the generator, arrival rates, and slot duration.
@@ -92,53 +80,17 @@ class SlottedMMPPSimulator:
         pi = np.linalg.solve(balance, rhs).clip(min=0.0)
         return pi / pi.sum()
 
-    @staticmethod
-    def expon(mean: float, rng: np.random.Generator) -> float:
-        """Draw an exponential waiting time.
-
-        :param mean: Positive mean waiting time, in the same units as delta.
-        :param rng: NumPy random generator used for the trace.
-        :return: Waiting time as a float.
-        """
-        return float(-mean * np.log1p(-rng.random()))
-
-    def _next_slot_state(self, state: int, rng: np.random.Generator) -> int:
-        """Follow state jumps until the end of one slot.
-
-        :param state: Starting state index in Q's row order.
-        :param rng: NumPy random generator used for the trace.
-        :return: State index at the slot boundary.
-        """
-        remaining = self.delta
-        while True:
-            exit_rate = -self.Q[state, state]
-            if exit_rate == 0:
-                return state
-
-            wait = self.expon(1.0 / exit_rate, rng)
-            if wait >= remaining:
-                return state
-
-            remaining -= wait
-            jump_rates = self.Q[state].copy()
-            jump_rates[state] = 0.0
-            state = rng.choice(self.num_states, p=jump_rates / jump_rates.sum())
-
-    def simulate_trace(self, n_slots: int, *, seed: Optional[int] = None) -> SimulationTrace:
+    def simulate_trace(
+        self, n_slots: int, *, seed: Optional[int] = 123
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Sample one trace starting in stationarity.
 
-        :param n_slots: Positive integer number of slots.
-        :param seed: Nonnegative integer for reproducibility, or None.
-        :return: State indices and arrival counts, each of shape (n_slots,).
-        :raises ValueError: If n_slots is not a positive integer.
+        :param n_slots: Nonnegative integer number of slots.
+        :param seed: Nonnegative integer seed, default 123. Pass None for
+            fresh randomness.
+        :return: A pair (states, counts) of integer arrays, each with shape
+            (n_slots,). States are zero-based indices in Q's row order.
         """
-        if (
-            isinstance(n_slots, (bool, np.bool_))
-            or not isinstance(n_slots, (int, np.integer))
-            or n_slots < 1
-        ):
-            raise ValueError("n_slots must be a positive integer.")
-
         rng = np.random.default_rng(seed)
         states = np.empty(n_slots, dtype=int)
         counts = np.empty(n_slots, dtype=int)
@@ -149,6 +101,8 @@ class SlottedMMPPSimulator:
             rate = self.lambdas[current_state] * self.delta
             counts[slot] = rng.poisson(rate)
             if slot + 1 < n_slots:
-                current_state = self._next_slot_state(current_state, rng)
+                current_state = rng.choice(
+                    self.num_states, p=self.P_delta[current_state]
+                )
 
-        return SimulationTrace(states, counts)
+        return states, counts
