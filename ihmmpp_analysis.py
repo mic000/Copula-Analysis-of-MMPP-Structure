@@ -30,16 +30,18 @@ class IHMMPPAnalysis:
         self.l = l
 
 
-    def _single_layer_cdfs(self, x_grid: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def _single_layer_cdfs(self, x_grid: np.ndarray, lag: int = 1) -> tuple[np.ndarray, np.ndarray]:
         """Compute the single-process distributions in Section 4.1.
 
         :param x_grid: One-dimensional grid of count thresholds.
+        :param lag: Positive separation between count observations, in slots.
         :return: Marginal CDF M1 and lag-one joint CDF O1.
         """
         sim = self.simulator
         G = poisson.cdf(x_grid[:, None], mu=sim.lambdas * sim.delta)
         M1 = G @ sim.Pi
-        O1 = (G * sim.Pi) @ sim.P_delta @ G.T
+        P_lag = np.linalg.matrix_power(sim.P_delta, lag)
+        O1 = (G * sim.Pi) @ P_lag @ G.T
 
         return M1, O1
 
@@ -71,22 +73,26 @@ class IHMMPPAnalysis:
         return self._gradient_matrix(O1)
 
 
-    def theoretical_cdfs(self) -> tuple[np.ndarray, np.ndarray]:
+    def theoretical_cdfs(self, lag: int = 1) -> tuple[np.ndarray, np.ndarray]:
         """Compute M_l and O_l on the configured grid.
 
-        :return: Marginal CDF of shape (K,) and lag-one joint CDF of shape
+        :param lag: Positive integer separation between observations, in slots.
+        :return: Marginal CDF of shape (K,) and joint CDF of shape
             (K, K), where K is the configured grid length. O_l contains
             C_l(M_l(x), M_l(y)) on the grid.
         """
+        if not isinstance(lag, (int, np.integer)) or lag < 1:
+            raise ValueError("lag must be a positive integer.")
         if self.l == 1:
-            return self._single_layer_cdfs(self.x_grid)
+            return self._single_layer_cdfs(self.x_grid, lag)
 
         K = int(self.x_grid.max()) + 1
-        M1, O1 = self._single_layer_cdfs(np.arange(K))
+        M1, O1 = self._single_layer_cdfs(np.arange(K), lag)
         R1 = self._gradient_matrix(O1)
         marginal_pmf = np.diff(M1, prepend = 0.0).clip(min = 0.0)
 
-        shape = (2 * K - 1, 2 * K - 1)
+        size = 1 << (2 * K - 2).bit_length()
+        shape = (size, size)
         R1_fft = np.fft.rfft2(R1, s = shape, axes = (0, 1))
         M_l, O_l = M1, O1
 
@@ -121,19 +127,22 @@ class IHMMPPAnalysis:
         return A_l
 
 
-    def empirical_cdfs(self, A_l: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def empirical_cdfs(self, A_l: np.ndarray, lag: int = 1) -> tuple[np.ndarray, np.ndarray]:
         """
         Estimate the marginal distribution M_hat and the copula matrix O_hat for l-IHMMPP
 
         :param A_l: One-dimensional array of at least two arrival counts
             in slot order, for the configured number of constituents.
 
-        :return: Marginal and lag-one joint CDF estimates on the same grid
+        :param lag: Positive separation between count observations, in slots.
+        :return: Marginal and joint CDF estimates on the same grid
             as theoretical_cdfs.
         """
         A_l = np.asarray(A_l)
+        if A_l.ndim != 1 or not isinstance(lag, (int, np.integer)) or not 1 <= lag < A_l.size:
+            raise ValueError("Provide a one-dimensional trace longer than its positive lag.")
         indicators = (A_l[:, None] <= self.x_grid).astype(float)
         M_hat = indicators.mean(axis=0)
-        O_hat = indicators[:-1].T @ indicators[1:] / (A_l.size - 1)
+        O_hat = indicators[:-lag].T @ indicators[lag:] / (A_l.size - lag)
 
         return M_hat, O_hat
