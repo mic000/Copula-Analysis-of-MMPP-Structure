@@ -33,31 +33,30 @@ class SlottedMMPPSimulator:
     """
 
     def __init__(self, Q: np.ndarray, lambdas: np.ndarray, delta: float):
-        """Initialize the background chain and slot duration.
+        """Initialize a slotted MMPP.
 
-        Parameters
-        ----------
-        Q : array-like, shape (n_states, n_states)
-            Finite, irreducible CTMC generator with nonnegative off-diagonal
-            rates and rows that sum to zero.
-        lambdas : array-like, shape (n_states,)
-            Finite, nonnegative arrival rates in the row order of Q.
-        delta : float
-            Finite, positive duration of one slot, in the time units of Q
-            and lambdas.
-
-        Raises
-        ------
-        ValueError
-            If the generator, arrival rates, or slot duration are invalid.
+        :param Q: CTMC generator, shape (n_states, n_states).
+        :param lambdas: Arrival rates, shape (n_states,), in Q's row order.
+        :param delta: Positive slot duration, in the time units of the rates.
+        :raises ValueError: If the model inputs are invalid.
         """
         self.Q = np.array(Q, dtype=float, copy=True)
         self.lambdas = np.array(lambdas, dtype=float, copy=True)
         self.delta = float(delta)
 
+        self._validate_inputs()
+
+        self.num_states = len(self.Q)
+        self.pi = self._stationary_distribution()
+        self.P_delta = self._matrix_exp(self.Q * self.delta)
+
+    def _validate_inputs(self) -> None:
+        """Check the generator, arrival rates, and slot duration.
+
+        :raises ValueError: If the inputs do not define a valid slotted MMPP.
+        """
         if self.Q.ndim != 2 or not self.Q.shape[0] or self.Q.shape[0] != self.Q.shape[1]:
             raise ValueError("Q must be a nonempty square matrix.")
-        self.num_states = self.Q.shape[0]
 
         off_diagonal = self.Q.copy()
         np.fill_diagonal(off_diagonal, 0)
@@ -72,7 +71,7 @@ class SlottedMMPPSimulator:
         if connected_components(off_diagonal > 0, connection="strong", return_labels=False) != 1:
             raise ValueError("Q must be irreducible.")
         if (
-            self.lambdas.shape != (self.num_states,)
+            self.lambdas.shape != (len(self.Q),)
             or not np.all(np.isfinite(self.lambdas))
             or np.any(self.lambdas < 0)
         ):
@@ -80,16 +79,10 @@ class SlottedMMPPSimulator:
         if not np.isfinite(self.delta) or self.delta <= 0:
             raise ValueError("delta must be finite and positive.")
 
-        self.pi = self._stationary_distribution()
-        self.P_delta = self._matrix_exp(self.Q * self.delta)
-
     def _stationary_distribution(self) -> np.ndarray:
-        """Solve the balance equations for this simulator's generator.
+        """Solve pi @ Q = 0 with sum(pi) = 1.
 
-        Returns
-        -------
-        np.ndarray, shape (n_states,)
-            Stationary probabilities in the row order of self.Q.
+        :return: Probability vector of shape (n_states,) in Q's row order.
         """
         scale = np.max(np.abs(self.Q)) or 1.0
         balance = self.Q.T / scale
@@ -102,19 +95,11 @@ class SlottedMMPPSimulator:
 
     @staticmethod
     def _matrix_exp(matrix: np.ndarray) -> np.ndarray:
-        """Compute a matrix exponential using scaling and squaring.
+        """Compute the transition probabilities using a scaled Taylor series.
 
-        Parameters
-        ----------
-        matrix : np.ndarray, shape (n_states, n_states)
-            Generator scaled by the slot duration.
-
-        Returns
-        -------
-        np.ndarray, shape (n_states, n_states)
-            Matrix exponential in the original state order.
+        :param matrix: Q times delta, shape (n_states, n_states).
+        :return: Transition matrix of the same shape.
         """
-        # Scale to a small norm before summing the Taylor series.
         norm = np.linalg.norm(matrix, ord=np.inf)
         if not np.isfinite(norm):
             raise ValueError("Q * delta must have a finite matrix norm.")
@@ -124,14 +109,10 @@ class SlottedMMPPSimulator:
 
         term = np.eye(matrix.shape[0])
         result = term.copy()
-        order = 1
-        tolerance = np.finfo(result.dtype).eps
-        while True:
+        # With the scaled norm at most 0.5, 16 terms suffice for float64.
+        for order in range(1, 17):
             term = (term @ scaled) / order
             result += term
-            if np.linalg.norm(term, ord=np.inf) <= tolerance:
-                break
-            order += 1
 
         # Restore stochastic rows before repeated squaring to limit roundoff.
         result = result.clip(min=0.0)
@@ -145,24 +126,10 @@ class SlottedMMPPSimulator:
     def simulate_trace(self, n_slots: int, *, seed: Optional[int] = None) -> SimulationTrace:
         """Sample one trace starting in stationarity.
 
-        Parameters
-        ----------
-        n_slots : int
-            Positive number of slots to simulate.
-        seed : int or None
-            Nonnegative random seed for a reproducible trace. None uses
-            fresh entropy.
-
-        Returns
-        -------
-        SimulationTrace
-            Two aligned integer arrays containing the starting state and
-            arrival count for each slot.
-
-        Raises
-        ------
-        ValueError
-            If n_slots is not a positive integer.
+        :param n_slots: Positive integer number of slots.
+        :param seed: Nonnegative integer for reproducibility, or None.
+        :return: State indices and arrival counts, each of shape (n_slots,).
+        :raises ValueError: If n_slots is not a positive integer.
         """
         if (
             isinstance(n_slots, (bool, np.bool_))
@@ -180,7 +147,6 @@ class SlottedMMPPSimulator:
             states[slot] = current_state
             rate = self.lambdas[current_state] * self.delta
             counts[slot] = rng.poisson(rate)
-            if slot + 1 < n_slots:
-                current_state = rng.choice(self.num_states, p=self.P_delta[current_state])
+            current_state = rng.choice(self.num_states, p=self.P_delta[current_state])
 
         return SimulationTrace(states, counts)
