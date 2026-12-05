@@ -1,0 +1,165 @@
+\documentclass[12pt,oneside,a4paper]{article}
+\usepackage{amsmath,graphicx,booktabs,hyperref}
+\usepackage[margin=24mm]{geometry}
+\setlength{\parskip}{0.55em}
+\setlength{\parindent}{0pt}
+\renewcommand{\contentsname}{Catalog}
+\graphicspath{{../results/}}
+\hypersetup{hidelinks}
+\begin{document}
+\begin{titlepage}
+\centering
+\includegraphics[width=.58\textwidth]{UVic_logo.pdf}\\[.6cm]
+{\Large\bfseries University of Victoria}\\[.4cm]
+{\large CSC 546 Course Project}\\[2cm]
+\rule{\linewidth}{0.5mm}\\[.6cm]
+{\huge\bfseries Copula Analysis of Temporal Dependence in Markov-Modulated Poisson Processes\par}
+\vspace{.5cm}
+{\large A Python reproduction of selected experiments\par}
+\vspace{.5cm}
+\rule{\linewidth}{0.5mm}\\[1.8cm]
+\begin{tabular}{ll}
+Student & \rule{6cm}{0.4pt}\\[.6cm]
+Student number & \rule{6cm}{0.4pt}
+\end{tabular}
+\vfill
+\end{titlepage}
+\tableofcontents
+
+\section{Objective}
+This project reproduces selected experiments from Dong, Wu, and Srinivasan
+\cite{dong2017}. It asks whether two Markov-modulated Poisson processes
+(MMPPs) can share the same lag covariance while exhibiting different joint
+count distributions, and how closely a theoretical copula reproduces the
+published one-step forecast error for the Bellcore packet trace. A short
+aggregate experiment checks the three-source extension at lags one and two.
+
+\section{Introduction}
+An MMPP uses a background Markov chain to control its arrival rate.
+Let \(Q\) be the generator, \(\Pi\) the stationary distribution, and
+\(\lambda_j\) the arrival rate in state \(j\). The slotted model uses
+\(P_\Delta=e^{Q\Delta}\) for state transitions and draws
+\(A_i\mid S_i=j\sim\mathrm{Poisson}(\lambda_j\Delta)\). The arrival rate
+used for a slot is fixed at its starting state.
+
+Let \(G_j(x)=\Pr(A_i\le x\mid S_i=j)\). The marginal and lag-\(h\) joint
+count CDFs are
+\[
+ M(x)=\sum_j\pi_jG_j(x),\qquad
+ O_h(x,y)=\sum_{j,k}\pi_jG_j(x)[P_\Delta^h]_{jk}G_k(y).
+\]
+At \(u=M(x)\) and \(v=M(y)\), the theoretical copula value equals
+\(O_h(x,y)\). Four-corner differencing of the joint CDF yields exact
+pair probabilities. The theoretical point forecast selects the most
+probable future count for the observed current count. Independent source
+distributions combine by discrete convolution.
+
+\section{Implementation and Results}
+\subsection{Implementation}
+\begin{enumerate}
+\item Generate two 20,000-slot traces using
+\(Q=\left[\begin{smallmatrix}-0.1&0.1\\1&-1\end{smallmatrix}\right]\)
+and \(\Delta=0.1\). Use rate vectors \((2,200)\) and \((200,2)\) and
+seeds 123 and 124. Compare covariance at lags 1 through 20 and inspect
+adjacent count pairs.
+\item Use the paper's Eq.~(23) parameters and 3,142 complete one-second
+count bins from the original Bellcore trace \cite{bellcore}. Evaluate
+chronological training shares of 50, 60, 70, 80 and 90 percent.
+Fit Frank, AR(1), and LPC(1) on the training segment. Construct the
+theoretical copula from the published MMPP parameters. Predict held-out
+targets using observed lagged counts. Report RMSE per split and average
+the five RMSEs to obtain aRMSE.
+\item Sum three independent traces with the same 12-state model over
+7,200 one-second slots. Use base seed 123 with independent child streams
+and a count grid from 0 through 1999. Score forecasts at lags one and two.
+\end{enumerate}
+
+\subsection{Python code}
+The command \texttt{python main.py} runs the experiments. The simulator
+generates traces, \texttt{ihmmpp\_analysis.py} constructs distributions,
+\texttt{metrics.py} fits and scores the predictors, and
+\texttt{visualization.py} generates the figures. The notebook displays
+the full figure set and \texttt{results/metrics.csv} holds the comparisons.
+
+\subsection{Results}
+\subsubsection{Covariance and joint counts}
+Swapping the two rates negates the centered rate vector. Since covariance
+multiplies two centered rates, the theoretical covariance stays the same.
+At lag one the common value is 29.025. The empirical curves follow the
+same decay in Figure~\ref{fig:cov}. Figure~\ref{fig:pairs} shows that the
+first trace is concentrated near low counts, while the second often has
+large counts in both slots.
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=.80\linewidth]{figure_02_covariance.png}
+\caption{Shared theoretical covariance and two simulated estimates on one lag axis.}
+\label{fig:cov}
+\end{figure}
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=.86\linewidth]{figure_03_adjacent_scatter.png}
+\caption{Adjacent count pairs with marginal histograms for the two models.}
+\label{fig:pairs}
+\end{figure}
+
+\clearpage
+\subsubsection{Bellcore one-step prediction}
+The empirical Kendall coefficient was 0.4214, compared with 0.4212 in
+the paper. Table~\ref{tab:bellcore} compares forecasts. Figure~\ref{fig:forecast}
+shows the theoretical predictor on the final 20 percent of the trace.
+
+\begin{table}[!htbp]\centering
+\caption{Bellcore one-step aRMSE across five chronological splits.}
+\label{tab:bellcore}
+\begin{tabular}{lrrr}
+\toprule
+Predictor & This project & Paper Table III & Difference\\
+\midrule
+Theoretical copula & 93.1052 & 92.9573 & +0.1479\\
+Frank copula & 92.4291 & 89.9104 & +2.5187\\
+AR(1) & 84.4019 & 91.0416 & -6.6397\\
+LPC(1) & 155.0445 & 107.6803 & +47.3642\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=\linewidth]{figure_06_bellcore_prediction.png}
+\caption{Observed and theoretical-copula forecasts on the final 20 percent of Bellcore.}
+\label{fig:forecast}
+\end{figure}
+
+\subsubsection{Three-source extension}
+The theoretical-copula aRMSE was 160.93 for lag one and 188.29 for lag two,
+compared with 131.42 and 172.93 in the paper. Both runs showed higher
+two-step error. The reproduction gaps were larger than in Bellcore.
+
+\section{Discussion}
+Equal lag covariance can coexist with visibly different joint count
+distributions. Since swapping the rates changes the marginals as well,
+the raw scatter plots alone do not isolate copula shape.
+
+The theoretical Bellcore error was close to the published result. AR(1)
+ranked first in this reproduction, while Frank ranked first in the paper's
+Bellcore comparison. The LPC(1) discrepancy also makes relative improvement
+percentages sensitive to the baseline. The aggregate simulation used our
+own trace and slotted arrival model. A single run cannot separate Monte
+Carlo variation from implementation differences. Discrete-grid interpolation
+and rank-based Frank fitting can also affect comparisons.
+
+\section{Conclusion}
+The reproduction recovered the shared covariance in the two-state example
+and displayed the difference in joint count distributions. The Bellcore
+theoretical one-step aRMSE was within 0.15 of the published value. The
+three-source extension ran at both horizons, with higher error than reported
+in the paper.
+
+\begin{thebibliography}{9}
+\bibitem{dong2017} F. Dong, K. Wu, and V. Srinivasan,
+\emph{Copula Analysis of Temporal Dependence Structure in Markov Modulated Poisson Process and Its
+Applications}, ACM Transactions on Modeling and Performance Evaluation of
+Computing Systems, 2017. \href{https://doi.org/10.1145/3089254}{doi:10.1145/3089254}.
+\bibitem{bellcore} W. Leland and D. Wilson, BC-pAug89 Ethernet packet trace,
+Internet Traffic Archive. \url{https://ita.ee.lbl.gov/html/contrib/BC.html}.
+\end{thebibliography}
+\end{document}
