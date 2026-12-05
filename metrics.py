@@ -33,11 +33,32 @@ def copula_surface(M, O, u):
 
 
 def theoretical_dependence(M, O):
-    """Calculate Eqs. (1)–(4) on a bilinearly extended copula.
+    """
+    Compute model-based dependence between two arrival-count slots.
 
-    :param M: Marginal CDF on consecutive counts starting at zero.
-    :param O: Joint CDF on the same grid.
-    :return: Kendall tau, Spearman rho, finite-threshold tails and count Pearson.
+    The joint count CDF is mapped onto the marginal probability grid and
+    extended by bilinear interpolation between grid points. Kendall's tau
+    integrates the copula against probability mass; Spearman's rho integrates
+    against the area of each probability-grid cell (paper Eqs. 1–2).
+
+    :param M: One-dimensional marginal CDF of shape (K,), with M[x] equal
+        to Pr(A_i <= x) for consecutive counts x = 0, ..., K-1. The same
+        marginal is used for both slots.
+    :param O: Lag-specific joint count CDF of shape (K, K). Entry O[x, y]
+        is Pr(A_i <= x, A_{i+lag} <= y) on the same grid as M.
+    :return: Dictionary with five float entries:
+
+        - kendall_tau: Concordance measure, 4 times the integral of C dC minus 1.
+        - spearman_rho: Rank association, 12 times the integral of C du dv minus 3.
+        - upper_tail_099: (1 - 2u + C(u, u)) / (1 - u) at u = 0.99.
+        - lower_tail_001: C(u, u) / u at u = 0.01.
+        - pearson_rho: Linear correlation of the original counts, using
+          the joint PMF obtained by differencing O along both axes. The
+          PMF is normalized over the retained count grid. Returns NaN
+          when either marginal has zero variance.
+
+    The tail entries are finite-threshold probabilities. Pearson is a
+    truncated-grid measure under the slotted model.
     """
     u, C = copula_table(M, O)
     corners = (C[:-1, :-1] + C[1:, :-1] + C[:-1, 1:] + C[1:, 1:]) / 4
