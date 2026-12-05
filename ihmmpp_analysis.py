@@ -38,6 +38,7 @@ class IHMMPPAnalysis:
 
         :param x_grid: One-dimensional grid of count thresholds.
         :param lag: Positive separation between count observations, in slots.
+
         :return: Marginal CDF M1 and lag-one joint CDF O1.
         """
         sim = self.simulator
