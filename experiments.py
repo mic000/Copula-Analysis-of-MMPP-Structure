@@ -1,5 +1,3 @@
-"""Run the paper experiments and save the comparison metrics and figures."""
-
 import csv
 from pathlib import Path
 
@@ -24,7 +22,6 @@ FIGURE_NAMES = (
 
 
 def save_figure(output_dir, number, figure):
-    """Save and close a numbered figure in the output directory."""
     import matplotlib.pyplot as plt
 
     figure.savefig(output_dir / f"figure_{number:02d}_{FIGURE_NAMES[number-1]}.png", dpi=140)
@@ -32,7 +29,6 @@ def save_figure(output_dir, number, figure):
 
 
 def comparison_row(case, table, statistic, metric, value, reference):
-    """Record a computed metric, a published reference, and their difference."""
     return {
         "case": case, "paper_table": table, "statistic": statistic, "metric": metric,
         "computed": value, "paper": reference,
@@ -41,35 +37,41 @@ def comparison_row(case, table, statistic, metric, value, reference):
 
 
 def score_case(A, M, O, lag, case, tables, figures, output_dir, associated=False):
-    """Score one trace and lag and save its requested evaluation figures."""
     dependence_table, forecast_table = tables
     contour_number, prediction_number = figures
     observed = associated_trace(A) if associated else A
     theory = theoretical_dependence(M, O)
+
     if associated:
         theory["pearson_rho"] = None
     empirical = empirical_dependence(observed[:-lag], observed[lag:])
     rows = [
         comparison_row(case, dependence_table, kind, name, value, reference)
+
         for kind, result, references in zip(("theory", "empirical"), (theory, empirical),
                                             DEPENDENCE[dependence_table])
+
         for (name, value), reference in zip(result.items(), references)
     ]
 
     rmse_by_method = {}
+
     for row, share in enumerate((0.5, 0.6, 0.7, 0.8, 0.9)):
         indices, theta, predictions = forecasts(A, M, O, lag, share, associated=associated)
         actual = observed[indices]
+
         for column, (method, prediction) in enumerate(predictions.items()):
             value = rmse(actual, prediction)
             rmse_by_method.setdefault(method, []).append(value)
             rows.append(comparison_row(case, forecast_table, f"train_{share:.0%}",
                                        f"rmse_{method}", value, FORECAST[forecast_table][row][column]))
+
         if share == 0.8:
             ylabel = "log2 arrival count" if associated else "Arrival count"
             save_figure(output_dir, prediction_number, prediction_figure(
                 indices, actual, predictions["theoretical"], f"{case}: final 20% predictions", ylabel
             ))
+
             if contour_number is not None:
                 u = np.linspace(0, 1, 101)
                 C = copula_surface(M, O, u)
@@ -81,6 +83,7 @@ def score_case(A, M, O, lag, case, tables, figures, output_dir, associated=False
                 rows.append(comparison_row(case, None, "train_80%", "frank_theta", theta, None))
 
     averages = {method: float(np.mean(values)) for method, values in rmse_by_method.items()}
+
     for column, (method, value) in enumerate(averages.items()):
         rows.append(comparison_row(case, forecast_table, "all_splits", f"armse_{method}",
                                    value, FORECAST[forecast_table][5][column]))
@@ -95,7 +98,6 @@ def run_experiments(
     output_dir=ROOT / "results", *, a_hat=2000, seed=123, demo_slots=20_000,
     aggregate_slots=7200, bellcore_path=ROOT / "data" / "bc_paug89_counts.csv",
 ):
-    """Generate all figures and return rows also saved to metrics.csv."""
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     simulators = [MMPP_Simulator(Q_DEMO, rates, delta=0.1) for rates in LAMBDAS_DEMO]
@@ -113,10 +115,12 @@ def run_experiments(
         A, M, O, 1, "Bellcore associated trace", ("IV", "V"), (None, 7),
         output_dir, associated=True,
     )
+
     del M, O
 
     aggregate = IHMMPPAnalysis(simulator, np.arange(a_hat), l=3)
     A_l = aggregate.simulate_counts(aggregate_slots, seed=seed)
+
     for lag, tables, figures in ((1, ("VI", "VII"), (8, 9)), (2, ("VIII", "IX"), (10, 11))):
         M, O = aggregate.theoretical_cdfs(lag=lag)
         rows += score_case(A_l, M, O, lag, f"3-IHMMPP, lag {lag}", tables, figures, output_dir)
@@ -124,10 +128,12 @@ def run_experiments(
                                    f"O3_at_{a_hat-1}", float(O[-1, -1]), None))
         rows.append(comparison_row(f"3-IHMMPP, lag {lag}", None, "grid",
                                    "observed_above_grid", int(np.count_nonzero(A_l >= a_hat)), None))
+
         del M, O
 
     with (output_dir / "metrics.csv").open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=tuple(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
+
     return rows
