@@ -10,7 +10,7 @@ returns figures for the caller to save or display.
 import matplotlib.pyplot as plt
 import numpy as np
 
-from metrics import arrival_covariance, model_covariance
+from .metrics import arrival_covariance, model_covariance
 
 
 def introductory_figures(traces, simulators, lags, plot_slots):

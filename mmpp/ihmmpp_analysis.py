@@ -7,7 +7,7 @@ from typing import Optional
 import numpy as np
 from scipy.stats import poisson
 
-from simulator import MMPP_Simulator
+from .simulator import MMPP_Simulator
 
 
 class IHMMPPAnalysis:

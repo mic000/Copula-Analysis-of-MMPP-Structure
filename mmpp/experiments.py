@@ -1,18 +1,20 @@
+"""Run paper experiments and write figures and comparison metrics."""
+
 import csv
 from pathlib import Path
 
 import numpy as np
 
-from ihmmpp_analysis import IHMMPPAnalysis
-from metrics import (
+from .ihmmpp_analysis import IHMMPPAnalysis
+from .metrics import (
     associated_trace, copula_l2, copula_surface, empirical_dependence, forecasts,
     frank_copula, improvement_ratio, rmse, theoretical_dependence,
 )
-from paper_settings import DEPENDENCE, FORECAST, LAMBDAS_DEMO, LAMBDA_BELLCORE, Q_BELLCORE, Q_DEMO
-from simulator import MMPP_Simulator
-from visualization import copula_contours, introductory_figures, prediction_figure
+from .paper_settings import DEPENDENCE, FORECAST, LAMBDAS_DEMO, LAMBDA_BELLCORE, Q_BELLCORE, Q_DEMO
+from .simulator import MMPP_Simulator
+from .visualization import copula_contours, introductory_figures, prediction_figure
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 FIGURE_NAMES = (
     "arrival_counts", "covariance", "adjacent_scatter", "joint_histograms",
     "bellcore_copulas", "bellcore_prediction", "associated_prediction",

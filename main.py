@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 from typing import Optional
 
-from experiments import ROOT, run_experiments
+from mmpp.experiments import ROOT, run_experiments
 
 
 def main(argv: Optional[list[str]] = None):

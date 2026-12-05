@@ -9,7 +9,7 @@ Record each completed change, including setup, implementation, and bug fixes, in
 Write a docstring for every Python module, class, function, and method,
 including constructors.
 
-See [MODEL.md](MODEL.md) for the simulation assumptions and trace layout.
+See [docs/model.md](docs/model.md) for the simulation assumptions and trace layout.
 Install dependencies with `python3 -m pip install -r requirements.txt`.
 
 ## Run the paper experiments
@@ -21,15 +21,31 @@ python main.py
 
 The command uses the bundled Bellcore counts and writes Figures 1–11 plus a
 comparison table to `results/`. Adjust the experiment with `python main.py
---help`. Open `main.ipynb` and run all cells to regenerate and display the same
+--help`. Open `notebooks/reproduction.ipynb` and run all cells to regenerate and display the same
 outputs. The notebook uses the kernel's Python if the project dependencies are
 available and checks the project's virtual environment otherwise.
 
-- `main.py`: experiment settings, data loading, execution, and CSV output.
-- `metrics.py`: covariance, Kendall, Spearman, Pearson, finite tail measures,
-  Frank fitting, copula L2 distance, RMSE, aRMSE and improvement over LPC(1).
-- `visualization.py`: the eleven numbered paper figures.
-- `ihmmpp_analysis.py`: theoretical and empirical copulas for a configurable lag.
+## Project layout
+
+| Path | Purpose |
+| --- | --- |
+| `main.py` | Command-line entry point. |
+| `requirements.txt` | Python dependencies. |
+| `mmpp/simulator.py` | Simulate states and arrival counts. |
+| `mmpp/ihmmpp_analysis.py` | Theoretical and empirical count distributions. |
+| `mmpp/metrics.py` | Dependence, fitting, and forecast metrics. |
+| `mmpp/paper_settings.py` | Paper parameters and reference values. |
+| `mmpp/experiments.py` | Run the study and write figures and CSV results. |
+| `mmpp/visualization.py` | Draw the numbered paper figures. |
+| `notebooks/reproduction.ipynb` | Interactive reproduction and figure display. |
+| `docs/model.md` | Simulation model and assumptions. |
+| `data/` | Bellcore counts and source notes. |
+| `report/` | LaTeX report and its cover logo. |
+| `results/` | Generated figures and metrics, ignored by Git. |
+
+To rebuild the report, run `python main.py` with the default output path,
+then run `latexmk -pdf MMPP_Report.tex` from `report/`. The report refers to
+figures in `../results/`.
 
 The paper's section 7.1 fits on the first 50%, 60%, 70%, 80%, or 90% of the
 trace and scores held-out target slots. Improvements use LPC(1) as the benchmark.
