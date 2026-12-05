@@ -1,12 +1,12 @@
-"""Published parameters and reference values from Dong, Wu and Srinivasan (2017)."""
+"""
+Published parameters and reference values from Dong, Wu and Srinivasan (2017).
+"""
 
 import numpy as np
 
-# Section 3.2 uses this generator for both rate vectors.
 Q_DEMO = np.array([[-0.1, 0.1], [1.0, -1.0]])
 LAMBDAS_DEMO = ((2, 200), (200, 2))
 
-# Equation (23). Integer thousandths keep the published precision visible.
 Q_BELLCORE = np.array([
     [-857, 286, 428, 143, 0, 0, 0, 0, 0, 0, 0, 0],
     [67, -900, 267, 233, 233, 67, 33, 0, 0, 0, 0, 0],
@@ -26,7 +26,6 @@ LAMBDA_BELLCORE = (
     254.897, 195.035, 143.173, 99.311, 63.449, 35.587,
 )
 
-# Table II, IV, VI and VIII. Pairs are theoretical and empirical.
 DEPENDENCE = {
     "II": [(0.4788, 0.6150, 0.4067, 0.3359, 0.7555),
            (0.4212, 0.5897, 0.3935, 0.3248, 0.6149)],
@@ -38,8 +37,6 @@ DEPENDENCE = {
              (0.3372, 0.4836, 0.1690, 0.1286, 0.5104)],
 }
 
-# Rows are training shares 50–90%, aRMSE, and improvement (%).
-# Columns are theoretical copula, Frank, AR(1) and LPC(1).
 FORECAST = {
     "III": [(94.2411, 88.9070, 92.2850, 110.3130),
             (90.5974, 87.5581, 88.8550, 106.1805),
