@@ -33,7 +33,8 @@ class IHMMPPAnalysis:
 
 
     def _single_layer_cdfs(self, x_grid: np.ndarray, lag: int = 1) -> tuple[np.ndarray, np.ndarray]:
-        """Compute the single-process distributions in Section 4.1.
+        """
+        Compute the single-process distributions
 
         :param x_grid: One-dimensional grid of count thresholds.
         :param lag: Positive separation between count observations, in slots.
@@ -76,9 +77,11 @@ class IHMMPPAnalysis:
 
 
     def theoretical_cdfs(self, lag: int = 1) -> tuple[np.ndarray, np.ndarray]:
-        """Compute M_l and O_l on the configured grid.
+        """
+        Compute M_l and O_l on the configured grid.
 
         :param lag: Positive integer separation between observations, in slots.
+
         :return: Marginal CDF of shape (K,) and joint CDF of shape
             (K, K), where K is the configured grid length. O_l contains
             C_l(M_l(x), M_l(y)) on the grid.
@@ -111,7 +114,7 @@ class IHMMPPAnalysis:
         """
         Simulate the arrival counts.
 
-        :param n_slots: Nonnegative integer number of time slots.
+        :param n_slots: Non-negative integer number of time slots.
         :param seed: Base seed for reproducible streams, or None.
 
         :return: Integer array of length n_slots, summed by time slot.
@@ -135,8 +138,8 @@ class IHMMPPAnalysis:
 
         :param A_l: One-dimensional array of at least two arrival counts
             in slot order, for the configured number of constituents.
-
         :param lag: Positive separation between count observations, in slots.
+
         :return: Marginal and joint CDF estimates on the same grid
             as theoretical_cdfs.
         """
