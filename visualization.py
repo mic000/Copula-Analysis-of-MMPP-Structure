@@ -16,21 +16,27 @@ from metrics import arrival_covariance, model_covariance
 def introductory_figures(traces, simulators, lags, plot_slots):
     """
     Plot arrivals, covariance, and adjacent-count frequencies for two traces.
+
+    Figure 2 overlays the empirical covariance curves for both traces on one
+    lag axis. When their theoretical covariances agree, one solid curve
+    represents both models. Figures 1, 3 and 4 show the arrival time series,
+    adjacent-count scatter with marginal histograms, and joint frequencies.
+
+    :param traces: Pair of one-dimensional slot-count sequences.
+    :param simulators: Pair of slotted MMPP models in the same order.
+    :param lags: Positive lag offsets shorter than both traces.
+    :param plot_slots: Number of leading slots shown in the time series.
+    :return: Dictionary of Matplotlib figures keyed by numbers 1–4.
     """
     labels = ["Trace 1, rates (2, 200)", "Trace 2, rates (200, 2)"]
     fig1, axes1 = plt.subplots(2, 1, figsize = (9, 5), layout = "constrained")
-    fig2, axes2 = plt.subplots(1, 2, figsize = (10, 4), layout = "constrained")
+    fig2, ax2 = plt.subplots(figsize=(8, 4.5), layout="constrained")
     fig3 = plt.figure(figsize = (10, 5), layout = "constrained")
     grid = fig3.add_gridspec(2, 4, height_ratios = [1, 4], width_ratios = [4, 1, 4, 1])
     fig4 = plt.figure(figsize = (10, 8), layout="constrained")
     for j, (A, sim, label) in enumerate(zip(traces, simulators, labels)):
         axes1[j].plot(A[:plot_slots], lw = 0.8)
         axes1[j].set(title = label, xlabel = "Slot", ylabel = "Arrivals")
-        axes2[j].plot(lags, model_covariance(sim, lags), label = "Theoretical")
-        axes2[j].plot(lags, arrival_covariance(A, lags), "--", label = "Empirical")
-        axes2[j].set(title = label, xlabel = "Lag (slots)", ylabel = "Covariance")
-        axes2[j].legend()
-
         x, y = A[:-1], A[1:]
         scatter = fig3.add_subplot(grid[1, 2*j])
         top = fig3.add_subplot(grid[0, 2*j], sharex = scatter)
@@ -52,6 +58,19 @@ def introductory_figures(traces, simulators, lags, plot_slots):
         image = heat.pcolormesh(edges_x, edges_y, counts.T, cmap = "viridis")
         heat.set(xlabel="Current count", ylabel = "Next count")
         fig4.colorbar(image, ax = heat, label = "Frequency")
+    theoretical = [model_covariance(sim, lags) for sim in simulators]
+    if np.allclose(theoretical[0], theoretical[1], rtol=1e-12, atol=1e-12):
+        ax2.plot(lags, theoretical[0], color="#26354a", lw=2.2, label="Theory (both traces)")
+    else:
+        for label, covariance in zip(labels, theoretical):
+            ax2.plot(lags, covariance, label=f"Theory: {label}")
+    for A, label, color, style in zip(traces, labels, ("#007f88", "#a65317"), ("--", "-.")):
+        ax2.plot(lags, arrival_covariance(A, lags), style, color=color,
+                 lw=1.7, label=f"Empirical: {label}")
+    ax2.set(xlabel="Lag (slots)", ylabel="Covariance")
+    ax2.grid(axis="y", alpha=0.2)
+    ax2.legend()
+
     for fig, title in zip((fig1, fig2, fig3, fig4), (
         "Arrival count traces", "Theoretical and empirical covariance",
         "Adjacent counts and marginal histograms", "Bivariate frequencies",
