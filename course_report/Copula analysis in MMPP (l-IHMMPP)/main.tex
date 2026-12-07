@@ -1,0 +1,236 @@
+\documentclass{tufte-handout}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{booktabs}
+\usepackage{upquote}
+\usepackage{multicol}
+\usepackage{units}    % non-stacked fractions and better unit spacing
+\usepackage{IEEEtrantools}
+\usepackage{listings}
+\lstset{
+    breaklines,
+    basicstyle=\ttfamily\small,
+}
+\usepackage{graphicx}
+\setkeys{Gin}{width=\linewidth,totalheight=\textheight,keepaspectratio}
+\graphicspath{{graphics/}}
+
+\title{Copula-Based Dependence Analysis and Next-Step Forecasting for Multi-Layer Independent Homogeneous Markov-Modulated Poisson Processes ($l$-IHMMPP)}
+\author{Ming Chen}
+%\date{}
+
+
+\begin{document}
+\maketitle
+\begin{abstract}
+The real-world traffic arrival rates vary over time. The arrival processes can share similar marginal count distributions within a time slot while varying significantly in next-step predictability. This project investigates the state switching speed and arrival rate settings affect temporal dependence and copula-based analysis in a multi-layer independent homogeneous Markov-modulated Poisson process ($l$-IHMMPP). The marginal distributions alone do not capture dependence across adjacent slots, copula analysis is used to link marginal probabilities to joint slot behavior and support conditional forecasting. This project evaluates agreement between empirical and theoretical CDFs, measures future forecast accuracy relative to a training-mean baseline across switching speeds and arrival rate settings, and compares reproduced 3-IHMMPP results against published literature.
+\end{abstract}
+
+
+\section{Introduction}
+\subsection{Background and Limitations of MMPP}
+Network and service arrivals often come in bursts, and their rates change over time. A Poisson model with a fixed rate cannot capture these patterns. The Markov Modulated Poisson Process (MMPP) model, which combines the simplicity of the modulating Markov process with that of the modulated Poisson process~\cite{Frost1994TrafficModeling}. \\
+
+The MMPP model can capture bursts in packet traffic and model how arrival counts vary across time scales~\cite{Andersen1998Markovian}. The auto-covariance and the Pearson correlation summarize linear association between counts in different time slots, so they can miss other forms of dependence~\cite{Szekely2007DistanceCorrelation}. In Section~3.2, Dong et al.~\cite{Dong2017Copula} compare two-state MMPPs with the same generator matrix $Q$ and swapped arrival rates, $\Lambda_1 = (2, 200)$ and $\Lambda_2 = (200, 2)$. The two models have the same theoretical auto-covariance at every positive lag $k$, but their simulated arrival counts show different joint patterns in adjacent slots.
+
+\subsection{Motivation for the Copula Framework}
+The marginal distribution shows how often a high count occurs in one slot. The joint distribution shows how often high counts occur in two slots in a row. This study reproduces the copula-based analysis to examine how arrival counts in adjacent slots depend on each other. Let $F_1$ and $F_2$ be the marginal CDFs of the arrival counts $X_t$ and $X_{t+1}$, and let $H$ be their joint CDF. By Sklar's theorem, there is a copula $C$ such that $H(x,y) = C\bigl(F_1(x), F_2(y)\bigr)$. For discrete counts, $C$ is uniquely determined on the grid formed by the values of $F_1$ and $F_2$~\cite{Genest2007CountCopulas}. \\
+
+Moreover, in one-step forecast modeling, combining the estimated or analytical marginal distribution with the conditional copula density yields the exact conditional distribution $\Pr(X_{t+1} \le y \mid X_t = x)$ for one-step or multi-step forecasting. Dong use these probabilities to forecast the most likely next count.
+
+\subsection{Simulation Objectives and Performance Metrics}
+There has compares three 3-IHMMPP scenarios on the main experiment of this project. The first uses the 12-state Bellcore parameters from Dong et al.~\cite{Dong2017Copula}. The second changes the arrival rates while keeping the generator matrix $Q$ fixed. The third keeps the arrival rates from second and changes the transition rate matrix $Q$, aim to give ten faster exits and two slower exits. \\
+
+The comparison between Scenarios~1 and~2 shows how changes in arrival rates affect the counts. The comparison between Scenarios~2 and~3 shows how changes in state switching affect the counts when the arrival rate in each state stays the same. Each scenario uses the same eight random seeds, with 14,400 one-second slots per run. This study also runs a separate 7,200-slot simulation with the Bellcore parameters and compares its results with Dong literature. \\
+
+In this study compares the empirical CDFs from the simulated trace with the theoretical CDFs. The maximum absolute gaps for the marginal CDF and the lag-1 joint CDF are $D_{\mathrm{marg}} = \max_x \left|\widehat{M}(x)-M(x)\right|$, and $D_{\mathrm{joint}} = \max_{x,y} \left|\widehat{O}(x,y)-O(x,y)\right|$. Both maxima are taken over the count grid used for that scenario. Kendall's $\rho_\tau$ and Spearman's $\rho_s$ measure rank association, and Pearson's correlation measures linear association. Following Dong's paper, the study also reports upper- and lower-tail measures at the $0.99$ and $0.01$ cutoffs. These describe the high or low count is followed by another count in the same tail. \\
+
+The main experiment compares a theoretical conditional-mean forecast with the first $80\%$ as training of the trace. Both forecasts are scored on the same held-out targets using \[\mathrm{RMSE} = \sqrt{\frac{1}{N_{\mathrm{test}}} \sum_{t\in\mathcal{T}_{\mathrm{test}}} (\widehat{X}_{t+1}-X_{t+1})^2}\] where $\mathcal{T}_{\mathrm{test}}$ is the set of forecast origins. The study reports the means and $95\%$ confidence intervals across-replication of the eight runs. A separate 7,200-slot run with seed equal 123 is used to compare the reproduced results with the published 3-IHMMPP case in Dong's work. This run uses the conditional mode for the theoretical copula forecast and compares the theoretical copula, at lags 1 and 2.
+
+
+\section{Simulation Model}
+\subsection{Single-Layer MMPP (1-IHMMPP)}
+In a MMPP, a continuous-time Markov chain with generator $Q$ sets the arrival rate $\lambda_i$ at state $i$ at the chain~\cite{Frost1994TrafficModeling}. The chain starts from its stationary distribution $\pi$, where $\pi Q= 0$ and $\sum_{i=1}^{m}\pi_i=1$. Let $J_n$ be the state at the start of slot $n$, and the slot length denoted as $\Delta$. The states at slot boundaries follow the transition matrix $P(\Delta)=e^{Q\Delta}$. The slot model uses the rate at the start of each slot for the full slot, so $X_n\mid J_n=i\sim\mathrm{Poisson}(\lambda_i\Delta)$\cite[Sections~3.1 and~4.1]{Dong2017Copula}. \\
+
+Write $F_i(x)$ for the CDF of a Poisson count with mean $\lambda_i\Delta$. The calculation on single-layer marginal is $M_1(x) = \sum_{i=1}^{m}\pi_i F_i(x)$, and lag-1 joint CDFs is $O_1(x,y) = \sum_{i=1}^{m}\sum_{j=1}^{m} \pi_i P_{ij}(\Delta) F_i(x)F_j(y)$. For lag $k$, the joint CDF uses $P(k\Delta)$ in place of $P(\Delta)$.
+
+\subsection{Multi-Layer Superposition ($l$-IHMMPP)}
+The $l$-IHMMPP sums the counts from $l$ independent streams with the same generator $Q$ and arrival rate $\lambda$. The total count in slot $n$ is \[X_n = \sum_{r=1}^{l} X_n^{(r)}.\] At the stationary, the numbers of streams in each state follow a multi-nominal distribution with three trials and probabilities. Averaging over these state allocations gives the marginal CDF $M_l$. Summing $O_l$ over count pairs up to $(x,y)$ gives $O_l(x,y)$. This calculation uses the single-layer count grid and avoids building a joint generator in following experiment with $12^3=1{,}728$ states.\\
+
+For each scenario, three independent streams are simulated and their counts are summed slot by slot. The full trace is used to estimate the empirical CDFs and lag-1 dependence. The theoretical joint PMF supplies the conditional-mean forecast, which is scored on the held-out slots.
+
+
+\section{Simulation Study}
+\subsection{Simulation Parameters and Design Rationale}
+The main experiment compares three 3-IHMMPP scenarios. Each scenario combines three independent 12-state MMPP streams and uses one second slots.
+
+\begin{enumerate}
+\item \textbf{Baseline}
+Scenario~1 uses the same Bellcore generator matrix $Q$ and arrival rates $\lambda$ from Dong's settings in the work.
+
+\item \textbf{Changed arrival rates}
+Scenario~2 keeps the baseline $Q$, raises the arrival rates in states 1--7, and lowers them in states 8--12. This widens the gap between the high and low rate states while keeping the switching rules and stationary state probabilities fixed.
+
+\item \textbf{Changed switching $Q$}
+Scenario~3 keeps the arrival rates from Scenario~2 and changes $Q$. States 5 and 11 have exit rates of $0.4\,\mathrm{s}^{-1}$, giving a mean holding time of $2.5$ seconds. The other ten states have exit rates of $2.0\,\mathrm{s}^{-1}$ and a mean holding time of $0.5$ seconds. This setting tests how a mix of short and long holding times affects the counts when the arrival rate in each state stays fixed.
+\end{enumerate} \\
+
+Comparing Scenarios~1 and~2 shows the effect of changing arrival rates at fixed $Q$. Comparing Scenarios~2 and~3 shows the effect of changing $Q$ at fixed state-specific arrival rates. The new $Q$ also changes the share of time spent in each state, which can change the distribution of counts within a single slot. \\
+
+theoretical CDFs are compared on the integer arrival counts grid. The grid ends at 2,000 for Scenario~1 and 3,500 for Scenarios~2 and~3. Uses the first 11,520 counts to as training into forecast model. The forecast and the theoretical conditional forecast are scored on the last 2,880 counts. The first test forecast uses the last training count as its input. RMSE and relative gain are computed for each seed and then summarized across by all eight runs.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Forecast error and lag-1 dependence for the eight runs of Scenario 1}
+\label{tab:scenario1-runs}
+\begin{tabular}{@{}rrrrrrr@{}}
+\toprule
+Run & RMSE & $\rho_\tau$ & $\rho_s$ & $\rho$ & $\rho^{+}_t|_{u=0.99}$ & $\rho^{-}_t|_{u=0.01}$ \\
+\midrule
+ 1 & 153.37 & 0.4656 & 0.6414 & 0.6515 & 0.2676 & 0.2708 \\
+ 2 & 158.48 & 0.4700 & 0.6473 & 0.6581 & 0.3007 & 0.2292 \\
+ 3 & 152.41 & 0.4603 & 0.6344 & 0.6520 & 0.3125 & 0.2639 \\
+ 4 & 156.14 & 0.4617 & 0.6365 & 0.6481 & 0.2690 & 0.1690 \\
+ 5 & 151.63 & 0.4713 & 0.6458 & 0.6635 & 0.2797 & 0.2727 \\
+ 6 & 154.61 & 0.4687 & 0.6454 & 0.6563 & 0.2727 & 0.2000 \\
+ 7 & 157.82 & 0.4519 & 0.6244 & 0.6364 & 0.2345 & 0.2708 \\
+ 8 & 150.14 & 0.4673 & 0.6424 & 0.6621 & 0.3566 & 0.2324 \\
+\bottomrule
+\end{tabular}
+
+\smallskip
+\parbox{\linewidth}{\footnotesize
+RMSE is for the one-step conditional-mean forecast on the last 20\% of each run. $\rho_\tau$, $\rho_s$, and $\rho$ are Kendall, Spearman, and Pearson correlations. $\rho^{-}_t|_{u=0.01}$ and $\rho^{+}_t|_{u=0.99}$ are the upper and lower tail measures. All four dependence measures use the full trace.}
+\end{table}
+
+\subsection{Data Collection and Forecast Evaluation}
+Each scenario is run with the same eight seeds, with 14,400 slots per run. The full trace is used to estimate the marginal CDF, the lag-1 joint CDF, and dependence between adjacent counts.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.85\textwidth]{fig/published_rmse.png}
+    \caption{Published and reproduced mean test RMSE for the Bellcore 3-IHMMPP case at lags 1 and 2. Each bar averages RMSE over five training shares.}
+    \label{fig:published-armse}
+\end{figure}
+
+\subsection{Comparison with the Published Benchmark} 
+Figure1 compares the reproduced forecast errors with those reported by Dong's results. Each bar shows the mean test RMSE across five training shares, in $50\%$, $60\%$, $70\%$, $80\%$, and $90\%$. At both lags, the theoretical and Frank copula forecasts have somewhat higher errors in the reproduction. For AR(1), the reproduced error is higher at lag~1 and lower at lag~2. LPC(1) shows the largest gap, especially at lag~2. The Figure2 shows the one-step theoretical copula forecast on the last $20\%$ of the 7,200-slot simulated trace. The forecast follows many of the rises and falls in the counts, but some sharp peaks and dips are missed.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.85\textwidth]{fig/bellcore_forecast.png}
+    \caption{Simulated counts and one-step theoretical copula forecasts for the last 1,440 slots of the 7,200-slot Bellcore replication.}
+    \label{fig:bellcore-forecast}
+\end{figure}
+
+\\
+
+\subsection{Simulation Results and Quantitative Summary}
+\paragraph{Within-Replication Results}
+The above Table1 shows the results for the eight baseline runs. The one-step test RMSE ranged from 150.14 to 158.48 counts. Kendall $\rho_\tau$ stayed between 0.45 and 0.47, while the upper-tail measure varied more, from 0.23 to 0.36. The runs thus show a similar level of rank association, with more variation in how often high counts occurred in consecutive slots. \\
+
+The tail measures vary more across runs. Runs with difference seeds at first and last, run have nearly the same Spearman correlation around and closed to 0.64, but their upper-tail measures are 0.2676 and 0.3566. In these two runs, the overall rank association is close, while the observed tendency for very high counts to occur in successive slots differs. The lower-tail measure also varies, ranging from 0.169 to 0.273 across the eight runs. Counts in the tails are rare, so a small number of pairs can have a noticeable effect on these estimates. \\
+
+\paragraph{Across-Replication Summary}
+The following Table2 reports the mean and 95\% confidence interval for each metric across eight runs per scenario. Each interval is computed as $\bar{Y} \pm t_{(0.975, 7)}\frac{S}{\sqrt{8}}$, where $S$ is the sample standard deviation across runs. \\
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{Mean and 95\% confidence interval across eight runs per scenario. S1 is the baseline, S2 is the changes the arrival rates, and S3 is switching pattern changed at the arrival rates used in S2.}
+\label{tab:across-replications}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Metric & S1 & S2 & S3 \\
+\midrule
+Lag-1 joint CDF gap
+  & \shortstack{0.0129\\ $[0.0076,\,0.0182]$}
+  & \shortstack{0.0137\\ $[0.0093,\,0.0182]$}
+  & \shortstack{0.0120\\ $[0.0090,\,0.0150]$} \\
+\midrule
+$\rho_\tau$
+  & \shortstack{0.4646\\ $[0.4592,\,0.4699]$}
+  & \shortstack{0.4766\\ $[0.4712,\,0.4820]$}
+  & \shortstack{0.3028\\ $[0.3001,\,0.3055]$} \\
+\addlinespace
+$\rho_s$
+  & \shortstack{0.6397\\ $[0.6333,\,0.6461]$}
+  & \shortstack{0.6531\\ $[0.6463,\,0.6599]$}
+  & \shortstack{0.4355\\ $[0.4319,\,0.4390]$} \\
+\addlinespace
+Pearson $\rho$
+  & \shortstack{0.6535\\ $[0.6462,\,0.6608]$}
+  & \shortstack{0.6643\\ $[0.6583,\,0.6703]$}
+  & \shortstack{0.4416\\ $[0.4386,\,0.4447]$} \\
+\addlinespace
+$\rho^{+}_t|_{u=0.99}$
+  & \shortstack{0.2867\\ $[0.2560,\,0.3173]$}
+  & \shortstack{0.2901\\ $[0.2573,\,0.3229]$}
+  & \shortstack{0.1232\\ $[0.1075,\,0.1388]$} \\
+\addlinespace
+$\rho^{-}_t|_{u=0.01}$
+  & \shortstack{0.2386\\ $[0.2065,\,0.2707]$}
+  & \shortstack{0.2404\\ $[0.2088,\,0.2721]$}
+  & \shortstack{0.1806\\ $[0.1627,\,0.1984]$} \\
+\midrule
+RMSE
+  & \shortstack{154.32\\ $[151.83,\,156.82]$}
+  & \shortstack{252.86\\ $[249.35,\,256.37]$}
+  & \shortstack{265.76\\ $[263.77,\,267.75]$} \\
+\addlinespace
+mean RMSE
+  & \shortstack{204.54\\ $[200.28,\,208.80]$}
+  & \shortstack{336.47\\ $[328.95,\,343.98]$}
+  & \shortstack{298.42\\ $[294.95,\,301.90]$} \\
+\bottomrule
+\end{tabular}
+\end{table} \\
+
+The mean lag-1 joint CDF gap was below 0.014 in each scenario. This shows that the simulated and theoretical joint CDFs were close within each scenario. The forecast results, however, differed across scenarios. From S1 to S2, the conditional-mean RMSE rose from 154.32 to 252.86 counts, and the training-mean RMSE rose from 204.54 to 336.47 counts. S2 kept the same state transition matrix but widened the gap between the arrival rates in busy and quiet states. A change in state, produce a larger change in the arrival count, which explain forecasts had larger errors in counts. The dependence measures changed only slightly, and the conditional forecast still reduced RMSE by about 25\% relative to the training mean in both scenarios. \\
+
+From S2 to S3, the arrival rate in each state stayed fixed, while the chain changed in two. The new switching pattern also changed the stationary rate while the transition matrix changed. The stationary probability of state~5 rose from about 17\% to 48\%. These changes affect on report the mix of counts within a slot and number of count about the next one step state. Under the S3 switching pattern, the current count added less predictive value beyond the training mean. \\
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth]{fig/scenario_rmse.png}
+    \caption{Mean one-step test RMSE across eight runs per scenario.
+    Error bars show 95\% Student-$t$ confidence intervals.}
+    \label{fig:scenario-rmse}
+\end{figure} \\
+
+The Figure3 shows that the conditional-mean forecast had lower test RMSE than the training-mean forecast in all three scenarios. From S1 to S2, both forecasts had larger errors in counts. S2 kept the same switching rules but widened the gap between the arrival rates in busy and quiet states. From S2 to S3, the state-specific arrival rates stayed fixed and the switching pattern changed. \\
+
+Another Figure4 shows where some of the forecast errors occur. The simulated count exceeds 2,000, while the forecast stays well below that peak. The conditional mean averages over the possible next counts given the current count, so it can smooth out a sharp rise that is hard to infer one slot ahead. Such misses contribute more to RMSE because the errors are squared.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth]{fig/scenario_forecasts.png}
+    \caption{Simulated counts and one-step conditional-mean forecasts
+    for the first 100 test slots of the run with seed 858. Dashed
+    lines show simulated counts and solid lines show forecasts.}
+    \label{fig:scenario-forecasts}
+\end{figure}
+
+
+
+\section{Discussion}
+\subsection{State Switching and One-Step Predictability}
+The clearest change in forecast gain was between S2 and S3. Two scenarios used the same arrival rate in each state, but the mean RMSE reduction relative to the training-mean forecast fell from 24.82\% in S2 to 10.94\% in S3. These results suggest that the current count was less informative about the next count under the S3 switching pattern. The current count gives a noisy view of the states of the three streams. A high count, suggests that one or more streams are in busy states. If those states persist into the next slot, that information predict another high count. 
+
+\subsection{Comparison with the Published 3-IHMMPP Benchmark}
+A possible source of the gap is variation between simulated traces. A different trace with the same parameters can spend more or less time in high-rate states during the test period and provide different training data for the fitted models. All five training shares use the same trace, so their mean RMSE can still depend on that realization. The larger LPC(1) gap also makes its fitting and two-step forecast rules worth checking against the published setup.
+
+
+\section{Conclusion}
+The empirical and theoretical count CDFs were close across the three 3-IHMMPP scenarios. The mean maximum gap for the lag-1 joint CDF was below 0.014 in each scenario. The conditional-mean forecast improved on the training-mean forecast in all three scenarios.   The separate Bellcore replication produced different forecast errors from the published study, with the largest gap for LPC(1). The comparison shows how the forecast methods performed on the reproduced trace and provides a starting point for checking the effect of the simulation seed and forecast implementation.
+
+\subsection{Implications for Future Simulations}
+A follow-up study could rescale $Q$ by a common factor while holding the state-specific arrival rates fixed. In the slot model used here, this would keep the stationary state probabilities and the single-slot count distribution fixed while changing the dependence between slots. Repeating the Bellcore benchmark over several seeds would also help measure how much the forecast errors vary from trace to trace. For settings with rapid state changes, a comparison with a continuous-time simulation that allows jumps within a slot would help assess the effect of the slot approximation.
+
+
+\nobibliography{sample-handout}
+\bibliographystyle{abbrvnat}
+
+\end{document}
