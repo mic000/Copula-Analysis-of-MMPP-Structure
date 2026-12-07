@@ -66,3 +66,26 @@ paper's density-times-marginal-mass formulas. The associated trace uses log2,
 with zero predictions mapped to zero to keep the transform finite. Reference
 values are transcribed from Tables II–IX and the copula captions/text; a
 difference column is provided where the paper reports a corresponding value.
+
+## Course report and replication data
+
+From the repository root, install the project dependencies and the notebook
+packages, then start Jupyter with the project on Python's import path.
+
+```sh
+python -m pip install -r requirements.txt pandas notebook
+PYTHONPATH="$PWD" python -m notebook course_report/CourseReport.ipynb
+```
+
+Run all cells to reproduce the course report results. Cell 4 displays the
+individual runs before the across-replication summaries and writes two CSV
+files under `course_report/data/`:
+
+- `within_replications.csv` has one row per scenario and seed, including
+  distribution, forecast, and dependence statistics.
+- `across_replications.csv` has one row per scenario and reported metric,
+  with the run count, mean, and lower and upper 95% confidence limits.
+
+The course report PDF is in `course_report/`. For a source-code submission,
+include this README, `requirements.txt`, the `mmpp/` package, and
+`course_report/CourseReport.ipynb`. Submit the two CSV files with the report.
